@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://testnet-rpc.monad.xyz; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" />
+  <meta name="referrer" content="no-referrer" />
   <title>KEEPSAKE — the World is the only attester</title>
   <meta name="description" content="A 16×16 on-chain arena on Monad. Pact, spare, or betray; only the World can attest, and the UID outlives the match." />
   <meta property="og:title" content="KEEPSAKE" />
@@ -243,10 +245,13 @@
     </aside>
   </main>
   <script type="module">
-    // ── ethers: local copy first, CDN second. A dead CDN must not kill the demo. ──
+    // ── ethers is served only from the committed local copy: no CDN dependency. ──
     let ethers;
     try { ethers = await import("./vendor/ethers.min.js"); }
-    catch { ethers = await import("https://esm.sh/ethers@6.13.4"); }
+    catch (e) {
+      document.getElementById("hint").textContent = "Could not load ./vendor/ethers.min.js — serve the web/ directory as static files.";
+      throw e;
+    }
     const { BrowserProvider, Contract } = ethers;
     const JsonRpcProvider = ethers.JsonRpcProvider;      // undefined-tolerant: older/minimal builds
     const MONAD_RPC = "https://testnet-rpc.monad.xyz";
@@ -323,6 +328,7 @@
       }
     }
     const $ = (id) => document.getElementById(id);
+    const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const cellAt = (x, y) => cells[Number(y) * 16 + Number(x)];
     const norm = (a) => (a || "").toLowerCase();
     const short = (a) => (a ? a.slice(0, 6) + "…" + a.slice(-4) : "—");
@@ -355,7 +361,7 @@
       box.prepend(d);
       while (box.childNodes.length > 120) box.lastChild.remove();
     }
-    const note = (t, cls = "") => line(t.replace(/</g, "&lt;"), cls);
+    const note = (t, cls = "") => line(esc(t), cls);
     // An entry is an instrument, so it is dated: day, block, kind, parties, uid, action.
     const dstr = (d) => `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`;
     const blockStamps = new Map();
@@ -372,11 +378,11 @@
       return out;
     }
     const entry = (kind, uid, subject, other, head, extra = "") =>
-      line(`<span class="head">${head}${extra ? " · " + extra : ""}</span>\n` +
-           `<span class="k">${KIND[kind] || kind}</span>\n` +
-           `${short(subject)} → ${short(other)}\n` +
-           `uid <span data-uid="${uid}">${uid.slice(0, 14)}…${uid.slice(-6)}</span>` +
-           ` · <span data-uid="${uid}" class="mini-l">verify</span>`);
+      line(`<span class="head">${esc(head)}${extra ? " · " + esc(extra) : ""}</span>\n` +
+           `<span class="k">${esc(KIND[kind] || kind)}</span>\n` +
+           `${esc(short(subject))} → ${esc(short(other))}\n` +
+           `uid <span data-uid="${esc(uid)}">${esc(String(uid).slice(0, 14))}…${esc(String(uid).slice(-6))}</span>` +
+           ` · <span data-uid="${esc(uid)}" class="mini-l">verify</span>`);
 
     function why(e) {
       // preferred path: the ABI declares `error …` fragments, so ethers decodes the name
@@ -767,7 +773,7 @@
           refUID: r[6],
         };
         $("verifyOut").innerHTML = Object.entries(rows).map(([k, v]) =>
-          `<div><dt>${k}</dt><dd class="${v === true ? "yes" : v === false ? "no" : ""}">${v}</dd></div>`).join("") +
+          `<div><dt>${esc(k)}</dt><dd class="${v === true ? "yes" : v === false ? "no" : ""}">${esc(v)}</dd></div>`).join("") +
           (rows.ok ? "" : '<div><dt>result</dt><dd class="no">no such attestation — verify returns false rather than reverting</dd></div>');
         // the definition list is the interface; the payload is one click away for anyone who wants it
         try {
@@ -779,7 +785,7 @@
             kind: Number(rec.kind), extra: Number(rec.extra), revoked: !!rec.revoked,
           }, null, 2);
         } catch { $("rawBox").style.display = "none"; }
-      } catch (e) { $("verifyOut").innerHTML = '<span class="err">✗ ' + why(e) + (mode === "preview" ? " · this UID is from the local recording, so there is nothing to verify against" : "") + "</span>"; }
+      } catch (e) { $("verifyOut").innerHTML = '<span class="err">✗ ' + esc(why(e)) + (mode === "preview" ? " · this UID is from the local recording, so there is nothing to verify against" : "") + "</span>"; }
     };
 
     // ── address resolution: query string > addresses.json > localStorage > inputs ──
@@ -859,9 +865,9 @@
       $("tgt").textContent = f.actor; $("tgtState").textContent = a ? `(${a.x},${a.y}) · ${a.hp} hp · ${a.ammo} ammo` : "—";
       $("roster").textContent = seen.size + " recorded players";
       $("matchTag").textContent = "match " + (demo.meta.generated || "").slice(0, 10);
-      $("replayText").innerHTML = `<b>${f.actor} · ${f.verb}</b> <span class="tag">block ${f.block}${f.gas ? " · " + f.gas.toLocaleString() + " gas" : ""}</span><br>`
-        + f.text.replace(/</g, "&lt;")
-        + (f.fact ? `<br>${f.fact.kindName} <span data-uid="${f.fact.uid}">${f.fact.uid.slice(0, 22)}…${f.fact.uid.slice(-6)}</span>${f.fact.refUID !== "0x" + "0".repeat(64) ? " · refUID " + f.fact.refUID.slice(0, 14) + "…" : ""}` : "");
+      $("replayText").innerHTML = `<b>${esc(f.actor)} · ${esc(f.verb)}</b> <span class="tag">block ${esc(f.block)}${f.gas ? " · " + esc(Number(f.gas).toLocaleString()) + " gas" : ""}</span><br>`
+        + esc(f.text)
+        + (f.fact ? `<br>${esc(f.fact.kindName)} <span data-uid="${esc(f.fact.uid)}">${esc(String(f.fact.uid).slice(0, 22))}…${esc(String(f.fact.uid).slice(-6))}</span>${f.fact.refUID !== "0x" + "0".repeat(64) ? " · refUID " + esc(String(f.fact.refUID).slice(0, 14)) + "…" : ""}` : "");
       $("rIdx").textContent = `frame ${i + 1} of ${demo.frames.length}`;
       paint();
     }
