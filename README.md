@@ -114,10 +114,31 @@ Click a cell to move (1 Chebyshev step), click a body to target it, then Pact / 
 `Spare` needs the other player wounded and armed, so **wound them before you pact them** — the
 first shot after a pact is the betrayal. Click any UID in the log to run it through `verify()`.
 
-## Tests
+## Tests and CI
 
 `forge test` runs `test/Keepsake.t.sol`: the demo path, the `refUID` chain, and one regression per
-guard above.
+guard above. Install the Foundry dependency first: `forge install foundry-rs/forge-std`.
+
+The static checks need only Node.js:
+
+```bash
+node --check script/audit-ui.mjs
+node --check script/audit-platform.mjs
+node script/audit-ui.mjs web/index.html
+node script/audit-ui.mjs web/deck.html --projection
+node script/audit-platform.mjs
+```
+
+CI runs these same static checks on Node 22 with SHA-pinned actions. It does not run `forge test`
+or deploy anything.
+
+## Security notes
+
+- `web/index.html` (and its root mirror `index.html`) loads ethers only from `./vendor/ethers.min.js`; there is no CDN fallback. A Content-Security-Policy restricts scripts, connections and framing, and no referrer is sent.
+- Dynamic values rendered in the log, verify panel and replay caption are HTML-escaped before insertion.
+- The contracts are already deployed on Monad testnet. `HonorLog.world` is write-once and the deployed owner has renounced ownership. Do not edit `contracts/` without a new deployment and a refresh of `web/addresses.json` and the README addresses.
+- Never commit a deployer private key. `script/Deploy.s.sol` reads `PRIVATE_KEY` from the environment only.
+- `web/vendor/ethers.min.js` and the font files are committed snapshots; review and update them deliberately.
 
 ## Submission
 
